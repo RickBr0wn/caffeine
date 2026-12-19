@@ -9,9 +9,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // When hosting unit tests, don't touch the menu bar, notifications or power state.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         CaffeineShortcutsProvider.updateAppShortcutParameters()
-        NotificationManager.requestPermission()
         menuBarManager = MenuBarManager(session: session)
         session.onExpiry = { NotificationManager.sendExpiryNotification() }
+        // Only ask for notification permission once it's useful: the first timed session.
+        session.onStart = { duration in
+            if duration.seconds != nil { NotificationManager.requestPermission() }
+        }
         screenLockObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name("com.apple.screenIsLocked"),
             object: nil,

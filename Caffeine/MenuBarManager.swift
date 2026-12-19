@@ -18,7 +18,6 @@ class MenuBarManager: NSObject, NSPopoverDelegate {
 
         popover = NSPopover()
         popover.behavior = .transient
-        popover.appearance = NSAppearance(named: .darkAqua)
 
         super.init()
 
@@ -66,11 +65,28 @@ class MenuBarManager: NSObject, NSPopoverDelegate {
     }
 
     private func updateTitle() {
-        if let remaining = session.timer.formattedRemaining {
-            statusItem.button?.title = " \(remaining)"
+        guard let button = statusItem.button else { return }
+        if let remaining = session.timer.menuBarRemaining {
+            // Monospaced digits stop the icons beside us shuffling as the countdown ticks.
+            button.attributedTitle = NSAttributedString(
+                string: " \(remaining)",
+                attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)]
+            )
         } else {
-            statusItem.button?.title = ""
+            button.attributedTitle = NSAttributedString(string: "")
         }
+
+        let status: String
+        if !session.isActive {
+            status = "Caffeine: off"
+        } else if let spoken = session.timer.spokenRemaining {
+            status = "Caffeine: on, \(spoken) left"
+        } else {
+            status = "Caffeine: on"
+        }
+        button.toolTip = "\(status)\nClick to toggle, right-click for options"
+        button.setAccessibilityLabel(status)
+        button.setAccessibilityHelp("Click to toggle. Right-click for options.")
     }
 
     /// Left click toggles Caffeine. Right click or Control-click opens the popover.
@@ -91,7 +107,6 @@ class MenuBarManager: NSObject, NSPopoverDelegate {
         } else if Date().timeIntervalSince(popoverClosedAt) > 0.15 {
             if let button = statusItem.button {
                 let menuView = MenuView(session: session)
-                    .preferredColorScheme(.dark)
                 let hosting = NSHostingController(rootView: menuView)
                 hosting.sizingOptions = .preferredContentSize
                 popover.contentViewController = hosting
