@@ -16,7 +16,7 @@ enum NotificationManager {
             content: content,
             trigger: nil
         )
-        UNUserNotificationCenter.current().add(request)
+        deliver(request)
     }
 
     static func sendBatteryNotification(percent: Int) {
@@ -30,6 +30,16 @@ enum NotificationManager {
             content: content,
             trigger: nil
         )
-        UNUserNotificationCenter.current().add(request)
+        deliver(request)
+    }
+
+    /// Asks for permission if it hasn't been decided yet (the battery guard can fire before
+    /// any timed session has asked), then shows the notification if allowed.
+    private static func deliver(_ request: UNNotificationRequest) {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            center.add(request)
+        }
     }
 }

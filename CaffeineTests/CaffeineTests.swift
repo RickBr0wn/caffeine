@@ -337,3 +337,18 @@ final class BatteryGuardTests: XCTestCase {
         XCTAssertFalse(guardian.isLow)
     }
 }
+
+final class DefaultSettingsTests: XCTestCase {
+    func testBatteryGuardIsOnByDefault() {
+        let defaults = UserDefaults(suiteName: "CaffeineTests.\(UUID().uuidString)")!
+        AppDelegate.registerDefaults(in: defaults)
+        XCTAssertTrue(defaults.bool(forKey: AppDelegate.batteryGuardKey))
+    }
+
+    func testUserChoiceBeatsDefault() {
+        let defaults = UserDefaults(suiteName: "CaffeineTests.\(UUID().uuidString)")!
+        defaults.set(false, forKey: AppDelegate.batteryGuardKey)
+        AppDelegate.registerDefaults(in: defaults)
+        XCTAssertFalse(defaults.bool(forKey: AppDelegate.batteryGuardKey))
+    }
+}

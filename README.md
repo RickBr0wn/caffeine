@@ -14,7 +14,7 @@ A macOS menu bar app that prevents your display from sleeping.
 - Remaining time shown next to the menu bar icon
 - Pause while your screen is locked, then carry on with the time that was left when you unlock
 - Allow display to sleep: keep the Mac awake for downloads and builds while the screen turns off
-- Turn off automatically when the battery drops to 20% (laptops only)
+- Turn off automatically when the battery drops to 20% (on by default, laptops only)
 - Notification when a timed session expires
 - Launch at Login support
 - Activate at Launch support
