@@ -5,16 +5,14 @@ import SwiftUI
 class MenuBarManager: NSObject, NSPopoverDelegate {
     private var statusItem: NSStatusItem
     private var popover: NSPopover
-    private let caffeineManager: CaffeineManager
-    private let timerManager: TimerManager
+    private let session: CaffeineSession
     private var cancellables = Set<AnyCancellable>()
     private var popoverClosedAt: Date = .distantPast
     private let iconAnimator = IconAnimator()
     private var previousActiveState: Bool? = nil
 
-    init(caffeineManager: CaffeineManager, timerManager: TimerManager) {
-        self.caffeineManager = caffeineManager
-        self.timerManager = timerManager
+    init(session: CaffeineSession) {
+        self.session = session
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -28,20 +26,22 @@ class MenuBarManager: NSObject, NSPopoverDelegate {
 
         if let button = statusItem.button {
             button.image = Self.menuBarImage(named: "cup-empty")
-            button.action = #selector(togglePopover)
+            button.action = #selector(statusItemClicked)
             button.target = self
+            // Without this the action only fires for left clicks.
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
 
         subscribeToChanges()
     }
 
     private func subscribeToChanges() {
-        caffeineManager.$isActive
+        session.caffeine.$isActive
             .receive(on: DispatchQueue.main)
             .sink { [weak self] active in self?.updateIcon(active: active) }
             .store(in: &cancellables)
 
-        timerManager.$remainingSeconds
+        session.timer.$remainingSeconds
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateTitle() }
             .store(in: &cancellables)
@@ -66,19 +66,31 @@ class MenuBarManager: NSObject, NSPopoverDelegate {
     }
 
     private func updateTitle() {
-        if let remaining = timerManager.formattedRemaining {
+        if let remaining = session.timer.formattedRemaining {
             statusItem.button?.title = " \(remaining)"
         } else {
             statusItem.button?.title = ""
         }
     }
 
-    @objc private func togglePopover() {
+    /// Left click toggles Caffeine. Right click or Control-click opens the popover.
+    @objc private func statusItemClicked() {
+        let event = NSApp.currentEvent
+        let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
+        if wantsMenu {
+            togglePopover()
+        } else {
+            if popover.isShown { popover.performClose(nil) }
+            session.toggle()
+        }
+    }
+
+    private func togglePopover() {
         if popover.isShown {
             popover.performClose(nil)
         } else if Date().timeIntervalSince(popoverClosedAt) > 0.15 {
             if let button = statusItem.button {
-                let menuView = MenuView(caffeineManager: caffeineManager, timerManager: timerManager)
+                let menuView = MenuView(session: session)
                     .preferredColorScheme(.dark)
                 let hosting = NSHostingController(rootView: menuView)
                 hosting.sizingOptions = .preferredContentSize

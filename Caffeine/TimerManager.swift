@@ -1,6 +1,6 @@
 import Foundation
 
-enum Duration: String, CaseIterable, Hashable {
+enum SessionDuration: String, CaseIterable, Hashable {
     case fifteenMinutes, thirtyMinutes, oneHour, twoHours, fiveHours, indefinite
 
     var seconds: TimeInterval? {
@@ -27,26 +27,29 @@ enum Duration: String, CaseIterable, Hashable {
 }
 
 class TimerManager: ObservableObject {
-    static let shared = TimerManager()
-    @Published var selectedDuration: Duration
+    @Published var selectedDuration: SessionDuration
     @Published var remainingSeconds: Int? = nil
     var onExpiry: (() -> Void)?
 
     private var timer: Timer?
     private var endDate: Date?
-    private static let durationKey = "lastUsedDuration"
+    private let now: () -> Date
+    private let defaults: UserDefaults
+    static let durationKey = "lastUsedDuration"
 
-    init() {
-        if let raw = UserDefaults.standard.string(forKey: Self.durationKey),
-           let saved = Duration(rawValue: raw) {
+    init(defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
+        self.defaults = defaults
+        self.now = now
+        if let raw = defaults.string(forKey: Self.durationKey),
+           let saved = SessionDuration(rawValue: raw) {
             selectedDuration = saved
         } else {
             selectedDuration = .indefinite
         }
     }
 
-    func start(duration: Duration) {
-        UserDefaults.standard.set(duration.rawValue, forKey: Self.durationKey)
+    func start(duration: SessionDuration) {
+        defaults.set(duration.rawValue, forKey: Self.durationKey)
         selectedDuration = duration
         timer?.invalidate()
         timer = nil
@@ -54,7 +57,7 @@ class TimerManager: ObservableObject {
         if let seconds = duration.seconds {
             // Track the end time rather than counting ticks, so the countdown stays
             // correct across system sleep and stalled run loops.
-            endDate = Date().addingTimeInterval(seconds)
+            endDate = now().addingTimeInterval(seconds)
             remainingSeconds = Int(seconds)
             let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
                 self?.tick()
@@ -75,9 +78,10 @@ class TimerManager: ObservableObject {
         remainingSeconds = nil
     }
 
-    private func tick() {
+    /// Called every second by the run loop timer. Internal so tests can drive it.
+    func tick() {
         guard let endDate else { return }
-        let remaining = Int(endDate.timeIntervalSinceNow.rounded(.up))
+        let remaining = Int(endDate.timeIntervalSince(now()).rounded(.up))
         if remaining <= 0 {
             stop()
             onExpiry?()
