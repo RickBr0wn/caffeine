@@ -2,8 +2,9 @@ import SwiftUI
 import ServiceManagement
 
 struct MenuView: View {
-    @ObservedObject var caffeineManager: CaffeineManager
-    @ObservedObject var timerManager: TimerManager
+    let session: CaffeineSession
+    @ObservedObject private var caffeineManager: CaffeineManager
+    @ObservedObject private var timerManager: TimerManager
     @State private var showDuration = false
     @State private var showAbout = false
     @State private var settingsExpanded = true
@@ -11,14 +12,16 @@ struct MenuView: View {
     @AppStorage("deactivateOnLock") private var deactivateOnLock = false
     @State private var loginEnabled = SMAppService.mainApp.status == .enabled
 
+    init(session: CaffeineSession) {
+        self.session = session
+        caffeineManager = session.caffeine
+        timerManager = session.timer
+    }
+
     var body: some View {
         Group {
             if showDuration {
-                DurationView(
-                    timerManager: timerManager,
-                    caffeineManager: caffeineManager,
-                    showDuration: $showDuration
-                )
+                DurationView(session: session, showDuration: $showDuration)
             } else if showAbout {
                 AboutView(showAbout: $showAbout)
             } else {
@@ -39,14 +42,7 @@ struct MenuView: View {
                 Toggle("", isOn: Binding(
                     get: { caffeineManager.isActive },
                     set: { newValue in
-                        if newValue {
-                            if caffeineManager.activate() {
-                                timerManager.start(duration: timerManager.selectedDuration)
-                            }
-                        } else {
-                            caffeineManager.deactivate()
-                            timerManager.stop()
-                        }
+                        if newValue { session.start() } else { session.stop() }
                     }
                 ))
                 .toggleStyle(.switch)
@@ -124,9 +120,17 @@ struct MenuView: View {
 }
 
 struct DurationView: View {
-    @ObservedObject var timerManager: TimerManager
-    @ObservedObject var caffeineManager: CaffeineManager
+    let session: CaffeineSession
+    @ObservedObject private var timerManager: TimerManager
+    @ObservedObject private var caffeineManager: CaffeineManager
     @Binding var showDuration: Bool
+
+    init(session: CaffeineSession, showDuration: Binding<Bool>) {
+        self.session = session
+        timerManager = session.timer
+        caffeineManager = session.caffeine
+        _showDuration = showDuration
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -140,11 +144,9 @@ struct DurationView: View {
 
             Divider().opacity(0.3)
 
-            ForEach(Duration.allCases, id: \.self) { duration in
+            ForEach(SessionDuration.allCases, id: \.self) { duration in
                 HoverRow(action: {
-                    if caffeineManager.activate() {
-                        timerManager.start(duration: duration)
-                    }
+                    session.start(duration)
                     showDuration = false
                 }) {
                     HStack {
