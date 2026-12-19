@@ -352,3 +352,82 @@ final class DefaultSettingsTests: XCTestCase {
         XCTAssertFalse(defaults.bool(forKey: AppDelegate.batteryGuardKey))
     }
 }
+
+/// Regression tests for "the popover's switch always looks off".
+///
+/// Cause: a menu bar app isn't activated by clicking its icon, and AppKit draws controls in an
+/// inactive app without their accent colour, so an "on" switch rendered grey. A test host
+/// can't make itself active, so the colour itself can't be checked here; these tests pin down
+/// the switch's state and that opening the popover activates the app.
+final class PopoverTests: XCTestCase {
+    private var events: [String] = []
+    private var window: NSWindow!
+    private var anchor: NSView!
+
+    override func setUp() {
+        events = []
+        window = NSWindow(contentRect: NSRect(x: 200, y: 600, width: 300, height: 60),
+                          styleMask: [.titled], backing: .buffered, defer: false)
+        window.orderFront(nil)
+        anchor = NSView(frame: NSRect(x: 140, y: 20, width: 20, height: 20))
+        window.contentView!.addSubview(anchor)
+    }
+
+    override func tearDown() {
+        window.close()
+    }
+
+    private func spin(_ seconds: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    /// Runs the run loop until `condition` holds (popover animations take a moment).
+    private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() && Date() < deadline { spin(0.05) }
+    }
+
+    private func findSwitch(in view: NSView) -> NSSwitch? {
+        if let s = view as? NSSwitch { return s }
+        for sub in view.subviews { if let s = findSwitch(in: sub) { return s } }
+        return nil
+    }
+
+    private func makeManager(active: Bool) -> MenuBarManager {
+        let session = CaffeineSession(
+            caffeine: CaffeineManager(power: FakePowerAssertion()),
+            timer: TimerManager(defaults: UserDefaults(suiteName: "CaffeineTests.\(UUID().uuidString)")!)
+        )
+        if active { session.start(.indefinite) }
+        let activation = AppActivation(
+            activate: { [unowned self] in self.events.append("activate") },
+            deactivate: { [unowned self] in self.events.append("deactivate") }
+        )
+        return MenuBarManager(session: session, activation: activation)
+    }
+
+    func testOpeningPopoverActivatesAppAndClosingHandsFocusBack() {
+        let manager = makeManager(active: true)
+        manager.showPopover(relativeTo: anchor)
+        waitUntil { manager.popover.isShown }
+        XCTAssertTrue(manager.popover.isShown)
+        XCTAssertEqual(events, ["activate"])
+
+        manager.popover.performClose(nil)
+        waitUntil { events.count == 2 }
+        XCTAssertFalse(manager.popover.isShown)
+        XCTAssertEqual(events, ["activate", "deactivate"])
+    }
+
+    func testSwitchStateMatchesSessionWhenOpened() throws {
+        for active in [true, false] {
+            let manager = makeManager(active: active)
+            manager.showPopover(relativeTo: anchor)
+            waitUntil { manager.popover.isShown }
+            let control = try XCTUnwrap(findSwitch(in: manager.popover.contentViewController!.view))
+            XCTAssertEqual(control.state, active ? .on : .off)
+            manager.popover.performClose(nil)
+            waitUntil { !manager.popover.isShown }
+        }
+    }
+}
