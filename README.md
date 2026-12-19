@@ -35,6 +35,14 @@ A macOS menu bar app that prevents your display from sleeping.
 2. Set your Development Team under **Signing & Capabilities**
 3. Build (Cmd+B), then drag `Caffeine.app` from the build folder to `/Applications`
 
+## Making a release
+
+`scripts/release.sh` runs the tests, archives, signs with Developer ID, builds `Caffeine-<version>.dmg`, notarises and staples it, ready to attach to a GitHub release. It needs a paid Apple Developer account and the one-off setup described at the top of the script.
+
+To check the build and disk image without an account, run `scripts/release.sh --skip-notarize`. That image is only signed for development, so it will only open on your own Mac.
+
+Bump the version in Xcode (target > General > Version and Build) before releasing.
+
 ## Running the tests
 
 ```sh
