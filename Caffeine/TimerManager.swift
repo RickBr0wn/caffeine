@@ -29,11 +29,13 @@ enum SessionDuration: String, CaseIterable, Hashable, Sendable {
 class TimerManager: ObservableObject {
     @Published var selectedDuration: SessionDuration
     @Published var remainingSeconds: Int? = nil
+    /// Set when the session runs until a clock time the user picked, rather than a preset.
+    @Published private(set) var customEndDate: Date?
     var onExpiry: (() -> Void)?
 
     private var timer: Timer?
-    private var endDate: Date?
-    private let now: () -> Date
+    private(set) var endDate: Date?
+    let now: () -> Date
     private let defaults: UserDefaults
     static let durationKey = "lastUsedDuration"
 
@@ -48,17 +50,39 @@ class TimerManager: ObservableObject {
         }
     }
 
+    /// Starts a preset duration and remembers it for next time.
     func start(duration: SessionDuration) {
         defaults.set(duration.rawValue, forKey: Self.durationKey)
         selectedDuration = duration
+        customEndDate = nil
+        run(seconds: duration.seconds)
+    }
+
+    /// Runs until a clock time. Doesn't change the remembered preset.
+    func start(until date: Date) {
+        customEndDate = date
+        run(seconds: max(1, date.timeIntervalSince(now())))
+    }
+
+    /// Carries on a paused session: `nil` means indefinitely. Keeps the current selection.
+    func resume(remaining: TimeInterval?) {
+        run(seconds: remaining.map { max(1, $0) })
+    }
+
+    /// Seconds left right now, or nil for an indefinite (or stopped) session.
+    var remainingInterval: TimeInterval? {
+        endDate.map { max(0, $0.timeIntervalSince(now())) }
+    }
+
+    private func run(seconds: TimeInterval?) {
         timer?.invalidate()
         timer = nil
 
-        if let seconds = duration.seconds {
+        if let seconds {
             // Track the end time rather than counting ticks, so the countdown stays
             // correct across system sleep and stalled run loops.
             endDate = now().addingTimeInterval(seconds)
-            remainingSeconds = Int(seconds)
+            remainingSeconds = Int(seconds.rounded(.up))
             let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
                 self?.tick()
             }
@@ -69,6 +93,12 @@ class TimerManager: ObservableObject {
             endDate = nil
             remainingSeconds = nil
         }
+    }
+
+    /// The next time the given hour and minute come round: today if still ahead, else tomorrow.
+    static func nextOccurrence(hour: Int, minute: Int, after now: Date, calendar: Calendar = .current) -> Date {
+        let match = DateComponents(hour: hour, minute: minute, second: 0)
+        return calendar.nextDate(after: now, matching: match, matchingPolicy: .nextTime) ?? now
     }
 
     func stop() {

@@ -40,7 +40,8 @@ final class CaffeineSessionTests: XCTestCase {
         let clock = self.clock!
         session = CaffeineSession(
             caffeine: CaffeineManager(power: power),
-            timer: TimerManager(defaults: defaults, now: { clock.now })
+            timer: TimerManager(defaults: defaults, now: { clock.now }),
+            defaults: defaults
         )
     }
 
@@ -164,7 +165,7 @@ final class CaffeineSessionTests: XCTestCase {
     }
 
     func testOnStartReportsDuration() {
-        var started: [SessionDuration] = []
+        var started: [SessionDuration?] = []
         session.onStart = { started.append($0) }
         session.start(.oneHour)
         session.stop()
@@ -178,5 +179,161 @@ final class CaffeineSessionTests: XCTestCase {
         power.shouldSucceed = false
         session.start(.oneHour)
         XCTAssertFalse(called)
+    }
+
+    // MARK: Pause while locked
+
+    func testPauseReleasesAssertionAndResumeKeepsRemainingTime() {
+        session.start(.oneHour)
+        clock.advance(20 * 60)
+        session.pause()
+        XCTAssertFalse(session.isActive)
+        XCTAssertTrue(session.isPaused)
+        XCTAssertTrue(power.held.isEmpty)
+
+        clock.advance(3 * 60 * 60) // locked for a long time: paused time doesn't count
+        session.resume()
+        XCTAssertTrue(session.isActive)
+        XCTAssertFalse(session.isPaused)
+        XCTAssertEqual(session.timer.remainingSeconds, 40 * 60)
+        XCTAssertEqual(power.held.count, 1)
+    }
+
+    func testPauseAndResumeIndefinite() {
+        session.start(.indefinite)
+        session.pause()
+        session.resume()
+        XCTAssertTrue(session.isActive)
+        XCTAssertNil(session.timer.remainingSeconds)
+    }
+
+    func testResumeDoesNothingIfNotPaused() {
+        session.resume()
+        XCTAssertFalse(session.isActive)
+    }
+
+    func testPauseDoesNothingIfOff() {
+        session.pause()
+        XCTAssertFalse(session.isPaused)
+        session.resume()
+        XCTAssertFalse(session.isActive)
+    }
+
+    func testStopWhilePausedCancelsResume() {
+        session.start(.oneHour)
+        session.pause()
+        session.stop()
+        session.resume()
+        XCTAssertFalse(session.isActive)
+    }
+
+    func testResumeKeepsRememberedDuration() {
+        session.start(.twoHours)
+        session.pause()
+        session.resume()
+        XCTAssertEqual(session.timer.selectedDuration, .twoHours)
+    }
+
+    // MARK: Until a time
+
+    func testStartUntilRunsToThatTimeWithoutChangingPreset() {
+        session.start(.fifteenMinutes)
+        session.start(until: clock.now.addingTimeInterval(90 * 60))
+        XCTAssertEqual(session.timer.remainingSeconds, 90 * 60)
+        XCTAssertNotNil(session.timer.customEndDate)
+        XCTAssertEqual(session.timer.selectedDuration, .fifteenMinutes)
+        XCTAssertEqual(power.held.count, 1)
+
+        session.start(.oneHour)
+        XCTAssertNil(session.timer.customEndDate)
+    }
+
+    func testUntilSurvivesPause() {
+        session.start(until: clock.now.addingTimeInterval(60 * 60))
+        session.pause()
+        session.resume()
+        XCTAssertNotNil(session.timer.customEndDate)
+    }
+
+    func testNextOccurrenceIsTodayIfAheadElseTomorrow() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 14, minute: 0))!
+
+        let later = TimerManager.nextOccurrence(hour: 17, minute: 30, after: now, calendar: calendar)
+        XCTAssertEqual(later.timeIntervalSince(now), 3.5 * 3600)
+
+        let earlier = TimerManager.nextOccurrence(hour: 9, minute: 0, after: now, calendar: calendar)
+        XCTAssertEqual(earlier.timeIntervalSince(now), 19 * 3600)
+    }
+
+    // MARK: Keep-awake mode
+
+    func testDefaultModeKeepsDisplayOn() {
+        session.start(.indefinite)
+        XCTAssertEqual(power.held.values.first, kIOPMAssertionTypePreventUserIdleDisplaySleep as String)
+    }
+
+    func testSwitchingModeWhileActiveSwapsAssertion() {
+        session.start(.indefinite)
+        session.allowDisplaySleep = true
+        XCTAssertEqual(power.held.count, 1)
+        XCTAssertEqual(power.held.values.first, kIOPMAssertionTypePreventUserIdleSystemSleep as String)
+
+        session.allowDisplaySleep = false
+        XCTAssertEqual(power.held.count, 1)
+        XCTAssertEqual(power.held.values.first, kIOPMAssertionTypePreventUserIdleDisplaySleep as String)
+    }
+
+    func testModeIsRememberedAndUsedForNextSession() {
+        session.allowDisplaySleep = true
+        let relaunched = CaffeineSession(caffeine: CaffeineManager(power: power), defaults: defaults)
+        XCTAssertTrue(relaunched.allowDisplaySleep)
+        relaunched.start(.indefinite)
+        XCTAssertEqual(power.held.values.first, kIOPMAssertionTypePreventUserIdleSystemSleep as String)
+        relaunched.stop()
+    }
+
+    func testRefusedModeSwitchKeepsOldAssertion() {
+        session.start(.indefinite)
+        power.shouldSucceed = false
+        session.allowDisplaySleep = true
+        XCTAssertFalse(session.allowDisplaySleep)
+        XCTAssertEqual(power.held.values.first, kIOPMAssertionTypePreventUserIdleDisplaySleep as String)
+    }
+}
+
+final class BatteryGuardTests: XCTestCase {
+    func testFiresOnceWhenDroppingToThreshold() {
+        var guardian = BatteryGuard(initial: BatteryState(onBattery: true, percent: 50))
+        XCTAssertFalse(guardian.update(BatteryState(onBattery: true, percent: 21)))
+        XCTAssertTrue(guardian.update(BatteryState(onBattery: true, percent: 20)))
+        XCTAssertFalse(guardian.update(BatteryState(onBattery: true, percent: 19)))
+    }
+
+    func testNeverFiresOnMainsPower() {
+        var guardian = BatteryGuard(initial: BatteryState(onBattery: false, percent: 50))
+        XCTAssertFalse(guardian.update(BatteryState(onBattery: false, percent: 5)))
+    }
+
+    func testFiresWhenUnpluggedWhileAlreadyLow() {
+        var guardian = BatteryGuard(initial: BatteryState(onBattery: false, percent: 10))
+        XCTAssertTrue(guardian.update(BatteryState(onBattery: true, percent: 10)))
+    }
+
+    func testDoesNotFireIfAlreadyLowAtLaunch() {
+        var guardian = BatteryGuard(initial: BatteryState(onBattery: true, percent: 15))
+        XCTAssertFalse(guardian.update(BatteryState(onBattery: true, percent: 14)))
+    }
+
+    func testRearmsAfterCharging() {
+        var guardian = BatteryGuard(initial: BatteryState(onBattery: true, percent: 15))
+        _ = guardian.update(BatteryState(onBattery: false, percent: 30))
+        XCTAssertTrue(guardian.update(BatteryState(onBattery: true, percent: 20)))
+    }
+
+    func testNoBatteryIsNeverLow() {
+        let guardian = BatteryGuard(initial: nil)
+        XCTAssertFalse(guardian.isLow)
     }
 }
