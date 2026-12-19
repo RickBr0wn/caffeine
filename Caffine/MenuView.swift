@@ -40,8 +40,9 @@ struct MenuView: View {
                     get: { caffeineManager.isActive },
                     set: { newValue in
                         if newValue {
-                            caffeineManager.activate()
-                            timerManager.start(duration: timerManager.selectedDuration)
+                            if caffeineManager.activate() {
+                                timerManager.start(duration: timerManager.selectedDuration)
+                            }
                         } else {
                             caffeineManager.deactivate()
                             timerManager.stop()
@@ -141,8 +142,9 @@ struct DurationView: View {
 
             ForEach(Duration.allCases, id: \.self) { duration in
                 HoverRow(action: {
-                    timerManager.start(duration: duration)
-                    if !caffeineManager.isActive { caffeineManager.activate() }
+                    if caffeineManager.activate() {
+                        timerManager.start(duration: duration)
+                    }
                     showDuration = false
                 }) {
                     HStack {

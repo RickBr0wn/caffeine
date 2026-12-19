@@ -6,8 +6,10 @@ class CaffeineManager: ObservableObject {
     @Published var isActive = false
     private var assertionID: IOPMAssertionID = 0
 
-    func activate() {
-        guard !isActive else { return }
+    /// Returns true if sleep prevention is on after the call.
+    @discardableResult
+    func activate() -> Bool {
+        guard !isActive else { return true }
         let result = IOPMAssertionCreateWithName(
             kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
             IOPMAssertionLevel(kIOPMAssertionLevelOn),
@@ -15,6 +17,7 @@ class CaffeineManager: ObservableObject {
             &assertionID
         )
         isActive = (result == kIOReturnSuccess)
+        return isActive
     }
 
     func deactivate() {
@@ -25,6 +28,6 @@ class CaffeineManager: ObservableObject {
     }
 
     func toggle() {
-        isActive ? deactivate() : activate()
+        if isActive { deactivate() } else { activate() }
     }
 }
