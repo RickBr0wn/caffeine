@@ -10,7 +10,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private let batteryMonitor = BatteryMonitor()
     private var batteryGuard = BatteryGuard(initial: BatteryMonitor.current())
 
+    /// Defaults for settings the user hasn't touched. A value they've chosen always wins.
+    static func registerDefaults(in defaults: UserDefaults = .standard) {
+        defaults.register(defaults: [batteryGuardKey: true])
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.registerDefaults()
         // When hosting unit tests, don't touch the menu bar, notifications or power state.
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         CaffeineShortcutsProvider.updateAppShortcutParameters()

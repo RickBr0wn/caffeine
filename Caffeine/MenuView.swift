@@ -10,7 +10,7 @@ struct MenuView: View {
     @State private var settingsExpanded = true
     @AppStorage("activateAtLaunch") private var activateAtLaunch = false
     @AppStorage(AppDelegate.pauseOnLockKey) private var pauseOnLock = false
-    @AppStorage(AppDelegate.batteryGuardKey) private var batteryGuard = false
+    @AppStorage(AppDelegate.batteryGuardKey) private var batteryGuard = true
     @State private var loginEnabled = SMAppService.mainApp.status == .enabled
     @State private var allowDisplaySleep: Bool
     private let hasBattery = BatteryMonitor.hasBattery
