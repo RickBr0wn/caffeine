@@ -33,6 +33,7 @@ class TimerManager: ObservableObject {
     var onExpiry: (() -> Void)?
 
     private var timer: Timer?
+    private var endDate: Date?
     private static let durationKey = "lastUsedDuration"
 
     init() {
@@ -51,11 +52,18 @@ class TimerManager: ObservableObject {
         timer = nil
 
         if let seconds = duration.seconds {
+            // Track the end time rather than counting ticks, so the countdown stays
+            // correct across system sleep and stalled run loops.
+            endDate = Date().addingTimeInterval(seconds)
             remainingSeconds = Int(seconds)
-            timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
                 self?.tick()
             }
+            // .common keeps the timer firing while menus are being tracked.
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
         } else {
+            endDate = nil
             remainingSeconds = nil
         }
     }
@@ -63,20 +71,18 @@ class TimerManager: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
+        endDate = nil
         remainingSeconds = nil
     }
 
     private func tick() {
-        guard let remaining = remainingSeconds else { return }
-        let next = remaining - 1
-        if next <= 0 {
-            timer?.invalidate()
-            timer = nil
-            remainingSeconds = nil
-            selectedDuration = .indefinite
+        guard let endDate else { return }
+        let remaining = Int(endDate.timeIntervalSinceNow.rounded(.up))
+        if remaining <= 0 {
+            stop()
             onExpiry?()
         } else {
-            remainingSeconds = next
+            remainingSeconds = remaining
         }
     }
 

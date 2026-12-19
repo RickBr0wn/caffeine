@@ -24,8 +24,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             self?.timerManager.stop()
         }
         if UserDefaults.standard.bool(forKey: "activateAtLaunch") {
-            caffeineManager.activate()
-            timerManager.start(duration: timerManager.selectedDuration)
+            if caffeineManager.activate() {
+                timerManager.start(duration: timerManager.selectedDuration)
+            }
         }
     }
 
