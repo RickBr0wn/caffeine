@@ -39,7 +39,7 @@ struct MenuView: View {
                     .font(.headline)
                     .fontWeight(.bold)
                 Spacer()
-                Toggle("", isOn: Binding(
+                Toggle("Caffeine", isOn: Binding(
                     get: { caffeineManager.isActive },
                     set: { newValue in
                         if newValue { session.start() } else { session.stop() }
@@ -66,8 +66,11 @@ struct MenuView: View {
                     Image(systemName: "chevron.right")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Choose how long Caffeine stays on")
 
             menuDivider
 
@@ -79,8 +82,10 @@ struct MenuView: View {
                     Image(systemName: settingsExpanded ? "chevron.down" : "chevron.right")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
             }
+            .accessibilityValue(settingsExpanded ? "Expanded" : "Collapsed")
 
             if settingsExpanded {
                 SettingsRow(icon: "power", active: loginEnabled, title: "Launch at login", action: toggleLogin)
@@ -154,9 +159,13 @@ struct DurationView: View {
                         Spacer()
                         if caffeineManager.isActive && timerManager.selectedDuration == duration {
                             Image(systemName: "checkmark").font(.caption).foregroundStyle(.blue)
+                                .accessibilityHidden(true)
                         }
                     }
                 }
+                .accessibilityAddTraits(
+                    caffeineManager.isActive && timerManager.selectedDuration == duration ? .isSelected : []
+                )
             }
         }
     }
@@ -177,12 +186,15 @@ struct SettingsRow: View {
                         .frame(width: 28, height: 28)
                     Image(systemName: icon)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(active ? Color.white : Color.primary)
                 }
+                .accessibilityHidden(true)
                 Text(title).foregroundStyle(.primary)
                 Spacer()
             }
         }
+        .accessibilityLabel(title)
+        .accessibilityValue(active ? "On" : "Off")
     }
 }
 
@@ -205,7 +217,7 @@ struct AboutView: View {
 
             VStack(spacing: 16) {
                 VStack(spacing: 6) {
-                    Text("☕").font(.system(size: 40))
+                    Text("☕").font(.system(size: 40)).accessibilityHidden(true)
                     Text("Caffeine")
                         .font(.title2)
                         .fontWeight(.bold)
@@ -271,6 +283,8 @@ struct AboutLink: View {
                     .foregroundStyle(.tertiary)
             }
         }
+        .accessibilityLabel(label)
+        .accessibilityHint("Opens in your browser or mail app")
     }
 }
 

@@ -138,4 +138,45 @@ final class CaffeineSessionTests: XCTestCase {
         timer.remainingSeconds = 3600 + 61
         XCTAssertEqual(timer.formattedRemaining, "1:01:01")
     }
+
+    func testMenuBarRemaining() {
+        let timer = session.timer
+        timer.remainingSeconds = 3600
+        XCTAssertEqual(timer.menuBarRemaining, "60:00")
+        timer.remainingSeconds = 3601
+        XCTAssertEqual(timer.menuBarRemaining, "1h 01m")
+        timer.remainingSeconds = 2 * 3600 - 30
+        XCTAssertEqual(timer.menuBarRemaining, "2h 00m")
+        timer.remainingSeconds = 5 * 3600
+        XCTAssertEqual(timer.menuBarRemaining, "5h 00m")
+        timer.remainingSeconds = 65
+        XCTAssertEqual(timer.menuBarRemaining, "1:05")
+        timer.remainingSeconds = nil
+        XCTAssertNil(timer.menuBarRemaining)
+    }
+
+    func testSpokenRemainingRoundsUpToMinutes() {
+        let timer = session.timer
+        timer.remainingSeconds = 3600 + 4 * 60 + 1
+        XCTAssertEqual(timer.spokenRemaining, "1 hour, 5 minutes")
+        timer.remainingSeconds = 30
+        XCTAssertEqual(timer.spokenRemaining, "30 seconds")
+    }
+
+    func testOnStartReportsDuration() {
+        var started: [SessionDuration] = []
+        session.onStart = { started.append($0) }
+        session.start(.oneHour)
+        session.stop()
+        session.start()
+        XCTAssertEqual(started, [.oneHour, .oneHour])
+    }
+
+    func testOnStartNotCalledWhenAssertionRefused() {
+        var called = false
+        session.onStart = { _ in called = true }
+        power.shouldSucceed = false
+        session.start(.oneHour)
+        XCTAssertFalse(called)
+    }
 }

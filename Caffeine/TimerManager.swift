@@ -1,6 +1,6 @@
 import Foundation
 
-enum SessionDuration: String, CaseIterable, Hashable {
+enum SessionDuration: String, CaseIterable, Hashable, Sendable {
     case fifteenMinutes, thirtyMinutes, oneHour, twoHours, fiveHours, indefinite
 
     var seconds: TimeInterval? {
@@ -88,6 +88,27 @@ class TimerManager: ObservableObject {
         } else {
             remainingSeconds = remaining
         }
+    }
+
+    /// Compact form for the menu bar: whole minutes above an hour (rounded up, so a
+    /// running session never reads "0m"), minutes and seconds below.
+    var menuBarRemaining: String? {
+        guard let secs = remainingSeconds else { return nil }
+        if secs > 3600 {
+            let minutes = (secs + 59) / 60
+            return String(format: "%dh %02dm", minutes / 60, minutes % 60)
+        }
+        return String(format: "%d:%02d", secs / 60, secs % 60)
+    }
+
+    /// Spoken form for VoiceOver and tooltips, e.g. "1 hour 5 minutes".
+    var spokenRemaining: String? {
+        guard let secs = remainingSeconds else { return nil }
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = secs >= 60 ? [.hour, .minute] : [.second]
+        let rounded = secs >= 60 ? ((secs + 59) / 60) * 60 : secs
+        return formatter.string(from: TimeInterval(rounded))
     }
 
     var formattedRemaining: String? {

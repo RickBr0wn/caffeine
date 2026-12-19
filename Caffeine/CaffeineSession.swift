@@ -11,6 +11,8 @@ final class CaffeineSession {
     let timer: TimerManager
     /// Called when a timed session runs out, after the session has stopped.
     var onExpiry: (() -> Void)?
+    /// Called after a session starts, with the duration it is running for.
+    var onStart: ((SessionDuration) -> Void)?
 
     init(caffeine: CaffeineManager = CaffeineManager(), timer: TimerManager = TimerManager()) {
         self.caffeine = caffeine
@@ -28,7 +30,9 @@ final class CaffeineSession {
     @discardableResult
     func start(_ duration: SessionDuration? = nil) -> Bool {
         guard caffeine.activate() else { return false }
-        timer.start(duration: duration ?? timer.selectedDuration)
+        let duration = duration ?? timer.selectedDuration
+        timer.start(duration: duration)
+        onStart?(duration)
         return true
     }
 
