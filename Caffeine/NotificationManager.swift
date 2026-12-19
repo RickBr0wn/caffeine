@@ -8,11 +8,25 @@ enum NotificationManager {
     static func sendExpiryNotification() {
         let content = UNMutableNotificationContent()
         content.title = "Caffeine session ended"
-        content.body = "Your timed session has expired. Your display will now sleep normally."
+        content.body = "Your timed session has expired. Your Mac can now sleep normally."
         content.sound = .default
 
         let request = UNNotificationRequest(
             identifier: "caffeine.expiry",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    static func sendBatteryNotification(percent: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = "Caffeine turned off"
+        content.body = "Your battery is at \(percent)%, so your Mac can sleep normally again."
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: "caffeine.battery",
             content: content,
             trigger: nil
         )

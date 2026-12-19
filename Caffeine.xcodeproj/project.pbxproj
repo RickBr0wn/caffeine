@@ -19,6 +19,7 @@
 		1234567890ABCDEF0000002B /* IconAnimator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1234567890ABCDEF0000001A /* IconAnimator.swift */; };
 		1234567890ABCDEF0000002C /* CaffeineSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1234567890ABCDEF0000001B /* CaffeineSession.swift */; };
 		1234567890ABCDEF00000061 /* CaffeineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1234567890ABCDEF00000060 /* CaffeineTests.swift */; };
+		1234567890ABCDEF0000002D /* BatteryMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1234567890ABCDEF0000001C /* BatteryMonitor.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,6 +48,7 @@
 		1234567890ABCDEF0000001B /* CaffeineSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaffeineSession.swift; sourceTree = "<group>"; };
 		1234567890ABCDEF00000060 /* CaffeineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaffeineTests.swift; sourceTree = "<group>"; };
 		1234567890ABCDEF00000062 /* CaffeineTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CaffeineTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1234567890ABCDEF0000001C /* BatteryMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryMonitor.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -91,6 +93,7 @@
 				1234567890ABCDEF00000020 /* NotificationManager.swift */,
 				1234567890ABCDEF0000001A /* IconAnimator.swift */,
 				1234567890ABCDEF0000001B /* CaffeineSession.swift */,
+				1234567890ABCDEF0000001C /* BatteryMonitor.swift */,
 			);
 			path = Caffeine;
 			sourceTree = "<group>";
@@ -213,6 +216,7 @@
 				1234567890ABCDEF0000002A /* NotificationManager.swift in Sources */,
 				1234567890ABCDEF0000002B /* IconAnimator.swift in Sources */,
 				1234567890ABCDEF0000002C /* CaffeineSession.swift in Sources */,
+				1234567890ABCDEF0000002D /* BatteryMonitor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

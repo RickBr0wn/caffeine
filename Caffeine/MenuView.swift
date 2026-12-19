@@ -9,13 +9,17 @@ struct MenuView: View {
     @State private var showAbout = false
     @State private var settingsExpanded = true
     @AppStorage("activateAtLaunch") private var activateAtLaunch = false
-    @AppStorage("deactivateOnLock") private var deactivateOnLock = false
+    @AppStorage(AppDelegate.pauseOnLockKey) private var pauseOnLock = false
+    @AppStorage(AppDelegate.batteryGuardKey) private var batteryGuard = false
     @State private var loginEnabled = SMAppService.mainApp.status == .enabled
+    @State private var allowDisplaySleep: Bool
+    private let hasBattery = BatteryMonitor.hasBattery
 
     init(session: CaffeineSession) {
         self.session = session
         caffeineManager = session.caffeine
         timerManager = session.timer
+        _allowDisplaySleep = State(initialValue: session.allowDisplaySleep)
     }
 
     var body: some View {
@@ -59,7 +63,7 @@ struct MenuView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     if caffeineManager.isActive {
-                        Text(timerManager.formattedRemaining ?? timerManager.selectedDuration.label)
+                        Text(timerManager.formattedRemaining ?? SessionDuration.indefinite.label)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -92,8 +96,23 @@ struct MenuView: View {
                 SettingsRow(icon: "bolt.fill", active: activateAtLaunch, title: "Activate at launch") {
                     activateAtLaunch.toggle()
                 }
-                SettingsRow(icon: "lock.fill", active: deactivateOnLock, title: "Deactivate on lock") {
-                    deactivateOnLock.toggle()
+                SettingsRow(icon: "lock.fill", active: pauseOnLock, title: "Pause while locked") {
+                    pauseOnLock.toggle()
+                }
+                SettingsRow(icon: "display", active: allowDisplaySleep, title: "Allow display to sleep") {
+                    session.allowDisplaySleep.toggle()
+                    allowDisplaySleep = session.allowDisplaySleep
+                }
+                if hasBattery {
+                    SettingsRow(
+                        icon: "battery.25",
+                        active: batteryGuard,
+                        title: "Turn off at \(BatteryGuard.threshold)% battery"
+                    ) {
+                        batteryGuard.toggle()
+                        // The guard tells you when it acts, so it needs notifications.
+                        if batteryGuard { NotificationManager.requestPermission() }
+                    }
                 }
             }
 
@@ -129,6 +148,8 @@ struct DurationView: View {
     @ObservedObject private var timerManager: TimerManager
     @ObservedObject private var caffeineManager: CaffeineManager
     @Binding var showDuration: Bool
+    @State private var showUntil = false
+    @State private var untilTime = Date().addingTimeInterval(60 * 60)
 
     init(session: CaffeineSession, showDuration: Binding<Bool>) {
         self.session = session
@@ -157,17 +178,54 @@ struct DurationView: View {
                     HStack {
                         Text(duration.label).foregroundStyle(.primary)
                         Spacer()
-                        if caffeineManager.isActive && timerManager.selectedDuration == duration {
+                        if isSelected(duration) {
                             Image(systemName: "checkmark").font(.caption).foregroundStyle(.blue)
                                 .accessibilityHidden(true)
                         }
                     }
                 }
-                .accessibilityAddTraits(
-                    caffeineManager.isActive && timerManager.selectedDuration == duration ? .isSelected : []
-                )
+                .accessibilityAddTraits(isSelected(duration) ? .isSelected : [])
+            }
+
+            Divider().opacity(0.3)
+
+            HoverRow(action: { showUntil.toggle() }) {
+                HStack {
+                    Text("Until…").foregroundStyle(.primary)
+                    Spacer()
+                    if caffeineManager.isActive, let end = timerManager.customEndDate {
+                        Text(end, style: .time).font(.caption).foregroundStyle(.secondary)
+                        Image(systemName: "checkmark").font(.caption).foregroundStyle(.blue)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            .accessibilityHint("Keep Caffeine on until a time you choose")
+
+            if showUntil {
+                HStack {
+                    DatePicker("Until", selection: $untilTime, displayedComponents: .hourAndMinute)
+                        .labelsHidden()
+                        .datePickerStyle(.field)
+                    Spacer()
+                    Button("Start") {
+                        let parts = Calendar.current.dateComponents([.hour, .minute], from: untilTime)
+                        let end = TimerManager.nextOccurrence(
+                            hour: parts.hour ?? 0, minute: parts.minute ?? 0, after: Date()
+                        )
+                        session.start(until: end)
+                        showDuration = false
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
             }
         }
+    }
+
+    private func isSelected(_ duration: SessionDuration) -> Bool {
+        caffeineManager.isActive && timerManager.customEndDate == nil && timerManager.selectedDuration == duration
     }
 }
 

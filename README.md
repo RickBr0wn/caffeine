@@ -9,10 +9,12 @@ A macOS menu bar app that prevents your display from sleeping.
 - Lives in the menu bar, no Dock icon
 - Left-click the cup to toggle sleep prevention on/off, right-click (or Control-click) for the menu
 - Animated cup icon shows whether Caffeine is on
-- Optional countdown timer: 15 min, 30 min, 1 hr, 2 hrs, 5 hrs, or indefinitely
+- Optional countdown timer: 15 min, 30 min, 1 hr, 2 hrs, 5 hrs, indefinitely, or until a time you pick
 - Remembers your last-used duration between launches
 - Remaining time shown next to the menu bar icon
-- Deactivate automatically when your screen locks
+- Pause while your screen is locked, then carry on with the time that was left when you unlock
+- Allow display to sleep: keep the Mac awake for downloads and builds while the screen turns off
+- Turn off automatically when the battery drops to 20% (laptops only)
 - Notification when a timed session expires
 - Launch at Login support
 - Activate at Launch support
@@ -41,7 +43,7 @@ xcodebuild test -project Caffeine.xcodeproj -scheme Caffeine -destination 'platf
 
 ## How it works
 
-Uses an `IOPMAssertion` (`PreventUserIdleDisplaySleep`) to tell macOS not to sleep the display. The assertion is released when Caffeine is toggled off, when a timer expires, when the screen locks (if that option is enabled), or when the app quits.
+Uses an `IOPMAssertion` to tell macOS not to sleep: `PreventUserIdleDisplaySleep` normally, or `PreventUserIdleSystemSleep` when "Allow display to sleep" is on. The assertion is released when Caffeine is toggled off, when a timer expires, when the screen locks (if "Pause while locked" is on), when the battery guard fires, or when the app quits.
 
 You can verify it's active from Terminal:
 
