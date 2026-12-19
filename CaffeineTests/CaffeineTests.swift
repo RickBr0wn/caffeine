@@ -355,17 +355,17 @@ final class DefaultSettingsTests: XCTestCase {
 
 /// Regression tests for "the popover's switch always looks off".
 ///
-/// Cause: a menu bar app isn't activated by clicking its icon, and AppKit draws controls in an
-/// inactive app without their accent colour, so an "on" switch rendered grey. A test host
-/// can't make itself active, so the colour itself can't be checked here; these tests pin down
-/// the switch's state and that opening the popover activates the app.
+/// Cause: clicking a menu bar icon doesn't make Caffeine the active app, and AppKit draws a
+/// standard switch in an inactive app without its accent colour, so "on" looked grey. A test
+/// host is never the active app either, so capturing the real popover here reproduces it.
+// CGWindowListCreateImage is deprecated, but its replacement (ScreenCaptureKit) needs screen
+// recording permission and an async setup. Marking the class keeps the warning out of builds.
+@available(macOS, deprecated: 14.0, message: "Uses CGWindowListCreateImage to capture the popover")
 final class PopoverTests: XCTestCase {
-    private var events: [String] = []
     private var window: NSWindow!
     private var anchor: NSView!
 
     override func setUp() {
-        events = []
         window = NSWindow(contentRect: NSRect(x: 200, y: 600, width: 300, height: 60),
                           styleMask: [.titled], backing: .buffered, defer: false)
         window.orderFront(nil)
@@ -381,53 +381,58 @@ final class PopoverTests: XCTestCase {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
-    /// Runs the run loop until `condition` holds (popover animations take a moment).
     private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() && Date() < deadline { spin(0.05) }
     }
 
-    private func findSwitch(in view: NSView) -> NSSwitch? {
-        if let s = view as? NSSwitch { return s }
-        for sub in view.subviews { if let s = findSwitch(in: sub) { return s } }
-        return nil
-    }
-
-    private func makeManager(active: Bool) -> MenuBarManager {
+    /// Opens the real popover, captures it through the window server, and returns the highest
+    /// colour saturation in the header's right-hand side, where the switch sits.
+    private func headerSwitchSaturation(sessionActive: Bool) throws -> CGFloat {
         let session = CaffeineSession(
             caffeine: CaffeineManager(power: FakePowerAssertion()),
             timer: TimerManager(defaults: UserDefaults(suiteName: "CaffeineTests.\(UUID().uuidString)")!)
         )
-        if active { session.start(.indefinite) }
-        let activation = AppActivation(
-            activate: { [unowned self] in self.events.append("activate") },
-            deactivate: { [unowned self] in self.events.append("deactivate") }
-        )
-        return MenuBarManager(session: session, activation: activation)
-    }
-
-    func testOpeningPopoverActivatesAppAndClosingHandsFocusBack() {
-        let manager = makeManager(active: true)
+        if sessionActive { session.start(.indefinite) }
+        let manager = MenuBarManager(session: session)
         manager.showPopover(relativeTo: anchor)
         waitUntil { manager.popover.isShown }
-        XCTAssertTrue(manager.popover.isShown)
-        XCTAssertEqual(events, ["activate"])
-
-        manager.popover.performClose(nil)
-        waitUntil { events.count == 2 }
-        XCTAssertFalse(manager.popover.isShown)
-        XCTAssertEqual(events, ["activate", "deactivate"])
-    }
-
-    func testSwitchStateMatchesSessionWhenOpened() throws {
-        for active in [true, false] {
-            let manager = makeManager(active: active)
-            manager.showPopover(relativeTo: anchor)
-            waitUntil { manager.popover.isShown }
-            let control = try XCTUnwrap(findSwitch(in: manager.popover.contentViewController!.view))
-            XCTAssertEqual(control.state, active ? .on : .off)
+        spin(0.4) // let the opening animation finish before capturing
+        defer {
             manager.popover.performClose(nil)
             waitUntil { !manager.popover.isShown }
         }
+
+        let content = try XCTUnwrap(manager.popover.contentViewController?.view)
+        let popoverWindow = try XCTUnwrap(content.window)
+        let image = try XCTUnwrap(CGWindowListCreateImage(
+            .null, .optionIncludingWindow, CGWindowID(popoverWindow.windowNumber),
+            [.boundsIgnoreFraming, .bestResolution]
+        ))
+        // The header row: right-hand 90pt of the content, top 50pt.
+        let contentRect = content.convert(content.bounds, to: nil)
+        let header = NSRect(x: contentRect.maxX - 90, y: contentRect.maxY - 50, width: 90, height: 50)
+        let scale = CGFloat(image.width) / popoverWindow.frame.width
+        let crop = CGRect(x: header.minX * scale, y: (popoverWindow.frame.height - header.maxY) * scale,
+                          width: header.width * scale, height: header.height * scale)
+        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(image.cropping(to: crop)))
+        var maxSaturation: CGFloat = 0
+        for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB),
+                      c.alphaComponent > 0.5, c.brightnessComponent > 0.3 else { continue }
+                maxSaturation = max(maxSaturation, c.saturationComponent)
+            }
+        }
+        return maxSaturation
+    }
+
+    func testSwitchLooksOnWhenSessionIsActiveEvenWhileAppIsInactive() throws {
+        XCTAssertFalse(NSApp.isActive, "this test relies on the app being inactive, like a real popover")
+        XCTAssertGreaterThan(try headerSwitchSaturation(sessionActive: true), 0.4, "on must be drawn in colour")
+    }
+
+    func testSwitchLooksOffWhenSessionIsOff() throws {
+        XCTAssertLessThan(try headerSwitchSaturation(sessionActive: false), 0.2, "off must be grey")
     }
 }

@@ -2,26 +2,6 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// Makes Caffeine the active app and hands focus back. Injectable so tests can check the
-/// popover asks for it, since a test host can't actually become active.
-struct AppActivation {
-    var activate: () -> Void
-    var deactivate: () -> Void
-
-    static let system = AppActivation(
-        activate: {
-            if #available(macOS 14.0, *) {
-                NSApp.activate()
-            } else {
-                NSApp.activate(ignoringOtherApps: true)
-            }
-        },
-        // Hiding a menu-bar-only app hides no windows; it just returns focus to the app
-        // the user was in before opening the popover.
-        deactivate: { NSApp.hide(nil) }
-    )
-}
-
 class MenuBarManager: NSObject, NSPopoverDelegate {
     private var statusItem: NSStatusItem
     private(set) var popover: NSPopover
@@ -30,11 +10,9 @@ class MenuBarManager: NSObject, NSPopoverDelegate {
     private var popoverClosedAt: Date = .distantPast
     private let iconAnimator = IconAnimator()
     private var previousActiveState: Bool? = nil
-    private let activation: AppActivation
 
-    init(session: CaffeineSession, activation: AppActivation = .system) {
+    init(session: CaffeineSession) {
         self.session = session
-        self.activation = activation
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
@@ -134,10 +112,6 @@ class MenuBarManager: NSObject, NSPopoverDelegate {
     /// Builds fresh popover content and shows it under `anchor`. Internal so tests can
     /// anchor it to their own window.
     func showPopover(relativeTo anchor: NSView) {
-        // A menu bar app isn't made active by clicking its icon. While inactive, AppKit draws
-        // controls without their accent colour, so an "on" switch looks grey (off) and text
-        // fields can't take typing. Activating first makes the popover the key window.
-        activation.activate()
         let menuView = MenuView(session: session)
         let hosting = NSHostingController(rootView: menuView)
         hosting.sizingOptions = .preferredContentSize
@@ -147,6 +121,5 @@ class MenuBarManager: NSObject, NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) {
         popoverClosedAt = Date()
-        activation.deactivate()
     }
 }

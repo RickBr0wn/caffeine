@@ -49,8 +49,9 @@ struct MenuView: View {
                         if newValue { session.start() } else { session.stop() }
                     }
                 ))
-                .toggleStyle(.switch)
+                .toggleStyle(ColouredSwitchStyle())
                 .labelsHidden()
+                .accessibilityLabel("Caffeine")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
@@ -206,7 +207,9 @@ struct DurationView: View {
                 HStack {
                     DatePicker("Until", selection: $untilTime, displayedComponents: .hourAndMinute)
                         .labelsHidden()
-                        .datePickerStyle(.field)
+                        // Arrows, not just a text field: the popover can't take typing,
+                        // because Caffeine isn't the active app while it's open.
+                        .datePickerStyle(.stepperField)
                     Spacer()
                     Button("Start") {
                         let parts = Calendar.current.dateComponents([.hour, .minute], from: untilTime)
@@ -362,5 +365,31 @@ struct HoverRow<Content: View>: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+    }
+}
+
+/// A switch that is always drawn in colour when on.
+///
+/// The standard macOS switch drops its accent colour when its app isn't active. Clicking a
+/// menu bar icon never makes Caffeine active, so a standard "on" switch looked grey, and off.
+struct ColouredSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            Capsule()
+                .fill(configuration.isOn ? Color.blue : Color.primary.opacity(0.18))
+                .frame(width: 38, height: 22)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle()
+                        .fill(Color.white)
+                        .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
+                        .padding(2)
+                }
+                .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isButton)
     }
 }
